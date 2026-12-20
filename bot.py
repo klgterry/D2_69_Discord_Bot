@@ -17,6 +17,9 @@ with open("bot_pid.txt", "w") as f:
 load_dotenv()  # .env 파일 로드
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 GAS_URL = os.getenv("GAS_URL")
+# 69dia 사이트의 봇 전용 API(/api/bot)를 쓸 때 필요한 토큰. GAS를 쓸 때는 비워 두면 된다.
+BOT_API_TOKEN = os.getenv("BOT_API_TOKEN")
+API_HEADERS = {"Authorization": f"Bearer {BOT_API_TOKEN}"} if BOT_API_TOKEN else {}
 
 intents = discord.Intents.default()
 intents.message_content = True  # 메시지 내용을 읽을 수 있도록 설정
@@ -143,7 +146,7 @@ class ConfirmView(discord.ui.View):
 
             # ✅ 정상 요청 처리
             logging.info(f"🚀 [요청 전송] Payload: {self.payload}")
-            response = await asyncio.to_thread(requests.post, GAS_URL, json=self.payload)
+            response = await asyncio.to_thread(requests.post, GAS_URL, headers=API_HEADERS, json=self.payload)
 
             if response.status_code != 200:
                 raise requests.HTTPError(f"응답 코드 {response.status_code}")
@@ -239,7 +242,7 @@ class ConfirmRollbackView(discord.ui.View):
         # 🛰️ 복구 요청
         logging.info(f"📂 복구 확정됨 → file_id: {self.file_id}")
         try:
-            response = await asyncio.to_thread(requests.post, GAS_URL, json={
+            response = await asyncio.to_thread(requests.post, GAS_URL, headers=API_HEADERS, json={
                 "action": "restoreFromFile",
                 "file_id": self.file_id
             })
@@ -305,7 +308,7 @@ async def 등록(ctx, username: str = None, classname: str = None, *, nickname: 
         """GAS에서 모든 유저명과 별명을 가져오는 함수"""
         try:
             logging.info("🔍 GAS에서 기존 유저 및 별명 데이터를 가져오는 중...")
-            response = requests.get(f"{GAS_URL}?action=getUsersAndAliases")
+            response = requests.get(f"{GAS_URL}?action=getUsersAndAliases", headers=API_HEADERS)
             if response.status_code == 200:
                 data = response.json()
                 logging.info("✅ GAS 유저 및 별명 데이터 가져오기 성공!")
@@ -395,7 +398,7 @@ async def 별명등록(ctx, username: str = None, *, aliases: str = None):
         """GAS에서 모든 유저명과 별명을 가져오는 함수"""
         try:
             logging.info("🔍 GAS에서 기존 유저 및 별명 데이터를 가져오는 중...")
-            response = requests.get(f"{GAS_URL}?action=getUsersAndAliases")
+            response = requests.get(f"{GAS_URL}?action=getUsersAndAliases", headers=API_HEADERS)
             if response.status_code == 200:
                 data = response.json()
                 logging.info("✅ GAS 유저 및 별명 데이터 가져오기 성공!")
@@ -534,7 +537,7 @@ async def 조회(ctx, username: str = None):
     payload = {"action": "getUserInfo", "username": username}
     logging.info(f"📡 GAS로 데이터 요청: {payload}")
 
-    response = requests.post(GAS_URL, json=payload)
+    response = requests.post(GAS_URL, headers=API_HEADERS, json=payload)
     raw_response = response.text  # 🔍 원본 응답 저장 (디버깅 용도)
 
     logging.info(f"🔍 GAS 응답 코드: {response.status_code}")
@@ -724,7 +727,7 @@ async def validate_and_register(ctx, win_players, lose_players, win_score, lose_
     logging.info(f"📢 경기 결과 등록 요청자: {submitted_by}")
 
     all_players = win_players + lose_players
-    response = requests.post(GAS_URL, json={"action": "getPlayersInfo", "players": all_players})
+    response = requests.post(GAS_URL, headers=API_HEADERS, json={"action": "getPlayersInfo", "players": all_players})
 
     if response.status_code != 200:
         logging.error(f"❌ 서버 응답 오류: {response.status_code}, 내용: {response.text}")
@@ -848,7 +851,7 @@ async def 결과조회(ctx, game_number: str = None):
     logging.info(f"📡 전송 데이터: {payload}")
 
     try:
-        response = requests.post(GAS_URL, json=payload)
+        response = requests.post(GAS_URL, headers=API_HEADERS, json=payload)
         logging.info(f"📡 GAS 응답 상태 코드: {response.status_code}")
         logging.info(f"📜 GAS 응답 원본: {response.text}")
 
@@ -926,7 +929,7 @@ async def 결과삭제(ctx, game_number: str = None):
     logging.info(f"🚀 GAS 요청 URL: {GAS_URL}")
     logging.info(f"📡 전송 데이터: {payload}")
 
-    response = requests.post(GAS_URL, json=payload)
+    response = requests.post(GAS_URL, headers=API_HEADERS, json=payload)
     logging.info(f"📡 GAS 응답 상태 코드: {response.status_code}")
     logging.info(f"📜 GAS 응답 원본: {response.text}")
 
@@ -980,7 +983,7 @@ async def 결과삭제(ctx, game_number: str = None):
     logging.info(f"🚀 GAS에 삭제 요청 전송: {delete_payload}")
 
     async def confirm_callback(interaction):
-        response = requests.post(GAS_URL, json=delete_payload)
+        response = requests.post(GAS_URL, headers=API_HEADERS, json=delete_payload)
         logging.info(f"📡 GAS 응답 상태 코드 (삭제 요청): {response.status_code}")
         logging.info(f"📜 GAS 응답 원본 (삭제 요청): {response.text}")
 
@@ -1094,7 +1097,7 @@ async def 팀생성일반(ctx, *, players: str = None):
     logging.info(f"🎯 입력된 유저 리스트: {player_list}")
 
     # ✅ GAS에서 유저명 & 닉네임 데이터 가져오기
-    response = requests.get(f"{GAS_URL}?action=getUsersAndAliases")
+    response = requests.get(f"{GAS_URL}?action=getUsersAndAliases", headers=API_HEADERS)
     try:
         data = response.json()
         if "error" in data:
@@ -1130,7 +1133,7 @@ async def 팀생성일반(ctx, *, players: str = None):
 
     # ✅ GAS에서 플레이어 정보 가져오기
     payload = {"action": "getPlayersInfo", "players": converted_players}
-    response = requests.post(GAS_URL, json=payload)
+    response = requests.post(GAS_URL, headers=API_HEADERS, json=payload)
 
     try:
         data = response.json()
@@ -1236,7 +1239,7 @@ async def 팀생성고급(ctx, *, players: str = None):
     logging.info(f"🎯 입력된 유저 리스트: {player_list}")
 
     # ✅ GAS에서 등록된 유저 및 별명 목록 가져오기
-    alias_response = requests.get(f"{GAS_URL}?action=getUsersAndAliases")
+    alias_response = requests.get(f"{GAS_URL}?action=getUsersAndAliases", headers=API_HEADERS)
     try:
         alias_data = alias_response.json()
         existing_users = alias_data.get("users", [])
@@ -1278,7 +1281,7 @@ async def 팀생성고급(ctx, *, players: str = None):
 
     # ✅ 유저 정보 요청 (GAS)
     payload = {"action": "getPlayersInfo", "players": resolved_players}
-    response = requests.post(GAS_URL, json=payload)
+    response = requests.post(GAS_URL, headers=API_HEADERS, json=payload)
 
     try:
         data = response.json()
@@ -1368,7 +1371,7 @@ async def MMR갱신(ctx):
     payload = {"action": "updateAllMMR"}
     logging.info(f"📤 [MMR갱신 요청] Payload: {payload}")
 
-    response = requests.post(GAS_URL, json=payload)
+    response = requests.post(GAS_URL, headers=API_HEADERS, json=payload)
 
     try:
         data = response.json()
@@ -1411,7 +1414,7 @@ async def 별명삭제(ctx, username: str = None):
     def get_existing_users_and_aliases():
         try:
             logging.info("🔍 GAS에서 기존 유저 및 별명 데이터를 가져오는 중...")
-            response = requests.get(f"{GAS_URL}?action=getUsersAndAliases")
+            response = requests.get(f"{GAS_URL}?action=getUsersAndAliases", headers=API_HEADERS)
 
             if response.status_code == 200:
                 data = response.json()
@@ -1535,7 +1538,7 @@ class TeamGenerationView(discord.ui.View):
 
         async with aiohttp.ClientSession() as session:
             try:
-                async with session.post(GAS_URL, json=payload, timeout=5) as response:
+                async with session.post(GAS_URL, headers=API_HEADERS, json=payload, timeout=5) as response:
                     if response.status == 200:
                         data = await response.json()
                         logging.info(f"✅ [GAS 응답] 성공: {data}")
@@ -1971,7 +1974,7 @@ async def 팀생성(ctx, *, players: str = None):
         return
 
     # ✅ GAS에서 유저명 & 닉네임 데이터 가져오기
-    response = requests.get(f"{GAS_URL}?action=getUsersAndAliases")
+    response = requests.get(f"{GAS_URL}?action=getUsersAndAliases", headers=API_HEADERS)
     try:
         data = response.json()
         if "error" in data:
@@ -2015,7 +2018,7 @@ async def 백업(ctx):
     """🛠 스프레드시트 수동 백업"""
     await ctx.send("📦 백업을 시작합니다...")
 
-    response = requests.post(GAS_URL, json={"action": "triggerBackupFromDiscord"})
+    response = requests.post(GAS_URL, headers=API_HEADERS, json={"action": "triggerBackupFromDiscord"})
 
     if response.status_code != 200:
         await ctx.send("🚨 서버 오류로 백업에 실패했습니다.")
@@ -2032,7 +2035,7 @@ async def 백업정리(ctx):
     """🧹 오래된 백업 정리"""
     await ctx.send("🧹 오래된 백업을 정리하는 중입니다...")
 
-    response = requests.post(GAS_URL, json={"action": "cleanupBackups"})
+    response = requests.post(GAS_URL, headers=API_HEADERS, json={"action": "cleanupBackups"})
 
     if response.status_code != 200:
         await ctx.send("🚨 서버 오류로 백업 정리에 실패했습니다.")
@@ -2053,7 +2056,7 @@ async def 스냅샷(ctx, *, season_name: str = None):
 
     await ctx.send(f"📊 `{season_name}` 기준으로 스냅샷을 생성 중입니다...")
 
-    response = requests.post(GAS_URL, json={
+    response = requests.post(GAS_URL, headers=API_HEADERS, json={
         "action": "generateSeasonSnapshot",
         "seasonName": season_name
     })
@@ -2071,7 +2074,7 @@ async def 스냅샷(ctx, *, season_name: str = None):
 @bot.command()
 async def 시즌목록(ctx):
     """📋 시즌 시트 기준으로 시즌 목록 + 기간 출력"""
-    response = requests.post(GAS_URL, json={"action": "getSeasonList"})
+    response = requests.post(GAS_URL, headers=API_HEADERS, json={"action": "getSeasonList"})
 
     if response.status_code != 200:
         await ctx.send("🚨 서버 오류로 시즌 목록을 불러올 수 없습니다.")
@@ -2112,7 +2115,7 @@ async def 최근결과삭제(ctx):
 @bot.command()
 async def 롤백(ctx):
     """📦 백업 파일 중 하나를 선택하여 롤백"""
-    response = requests.post(GAS_URL, json={"action": "getBackupFileList"})
+    response = requests.post(GAS_URL, headers=API_HEADERS, json={"action": "getBackupFileList"})
     if response.status_code != 200:
         await ctx.send("🚨 백업 목록 불러오기 실패!")
         return
